@@ -24,12 +24,19 @@ jobs:
         with:
           node-version: '26'
           cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            frontend/package-lock.json
       - run: npm ci
-      - run: npm run typecheck
-      - run: npm run lint
+      - run: npm --prefix frontend ci
       - run: npm test
-      - run: npm run test:coverage
       - run: npm run build
-      - run: node --test test/packaged-cli.verify.ts test/package-manifest.verify.ts
-      - run: node --test test/package-install.verify.ts test/release-acceptance.verify.ts
-      - run: node index.ts help
+      - run: npm --prefix frontend test
+      - name: Verify public assets
+        run: node --input-type=module -e "import {checkAssets} from './infra/helpers.mjs'; checkAssets('frontend/dist', 'owner@example.test')"
+      - name: Build and test the private preview
+        env:
+          VITE_SITE_PREVIEW: '1'
+        run: |
+          npm --prefix frontend run build -- --outDir site-build
+          npm --prefix frontend test

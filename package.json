@@ -1,32 +1,29 @@
 {
-  "name": "vutadex",
-  "version": "1.0.0",
-  "description": "Local-first TypeScript flashcards CLI",
-  "license": "ISC",
-  "author": "",
+  "name": "vutadex-cloudflare",
+  "version": "2.0.0",
+  "private": true,
   "type": "module",
-  "bin": {
-    "vdex": "dist/index.js"
-  },
-  "files": [
-    "dist"
-  ],
   "engines": {
-    "node": ">=26"
+    "node": ">=22.18.0"
   },
   "scripts": {
-    "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\"",
-    "build": "npm run clean && tsc -p tsconfig.build.json && node --experimental-strip-types scripts/copy-sql.ts",
-    "prepack": "npm run build",
-    "test": "node --test test/*.test.ts",
+    "build": "npm run typecheck && npm --prefix frontend run build",
     "typecheck": "tsc --noEmit",
-    "check": "npm run typecheck && npm run lint && npm test",
-    "lint": "node --experimental-strip-types scripts/style.ts --check",
-    "format": "node --experimental-strip-types scripts/style.ts --write",
-    "test:coverage": "node --test --experimental-test-coverage --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=100 --test-coverage-include-all --test-coverage-include=commands/**/*.ts --test-coverage-include=database/*.ts --test-coverage-include=fsrs/*.ts --test-coverage-include=services/*.ts --test-coverage-include=utils/*.ts --test-coverage-include=index.ts --test-coverage-include=constants.ts test/*.test.ts"
+    "test": "node --test tests/*.test.mjs infra/*.test.mjs",
+    "import:closet": "node scripts/import.mjs",
+    "dev": "node scripts/preview.mjs",
+    "verify:local": "node scripts/verify-local.mjs",
+    "init:local": "npm run build && wrangler d1 migrations apply DB --config wrangler.dev.jsonc --local --persist-to .wrangler/state && npm run import:closet -- --local",
+    "start": "npm run init:local && npm run dev",
+    "deploy:production": "node scripts/production.mjs"
+  },
+  "dependencies": {
+    "zod": "3.25.76"
   },
   "devDependencies": {
-    "@types/node": "^26.6.5",
-    "typescript": "5.9.3"
+    "@cloudflare/workers-types": "5.20261223.1",
+    "typescript": "5.9.3",
+    "wrangler": "4.177.0",
+    "sst": "4.17.2"
   }
 }
