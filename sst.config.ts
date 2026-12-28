@@ -1,0 +1,87 @@
+/// <reference path="./.sst/platform/config.d.ts" />
+
+export default $config({
+  app(input) {
+    return {
+      name: "vutadex",
+      // This version supports native Worker assets with an ASSETS binding.
+      version: "4.17.2",
+      home: "cloudflare",
+      providers: { cloudflare: "6.25.0", command: "1.3.0" },
+      protect: input.stage === "production",
+      removal: "retain",
+    };
+  },
+  async run() {
+    const { readConfig, buildClient, migrationDigest } = await import("./infra/helpers.mjs");
+    const { accountId, origin, hostname, sender, owner } = readConfig(process.env);
+    const root = $cli.paths.root;
+    const directory = buildClient(root, owner);
+    const digest = migrationDigest(root);
+
+    const db = new sst.cloudflare.D1("DB", {
+      accountId,
+      transform: { database(_, opts) { opts.retainOnDelete = true; } },
+    });
+    const photos = new sst.cloudflare.Bucket("BUCKET", {
+      accountId,
+      transform: { bucket(_, opts) { opts.retainOnDelete = true; } },
+    });
+    const privatePhotos = new cloudflare.R2ManagedDomain("NoPublicPhotos", {
+      accountId, bucketName: photos.name, enabled: false,
+    });
+
+    // Only schema is applied on deploy. No seed data, owner records, or photo
+    // objects are put in the public assets, deployment output, or SST source.
+    const migrations = new command.local.Command("Schema", {
+      dir: root,
+      create: "node infra/migrate.mjs",
+      environment: {
+        CLOUDFLARE_ACCOUNT_ID: accountId,
+        VUTA_DB_ID: db.databaseId,
+        VUTA_DB_NAME: db.nodes.database.name,
+      },
+      triggers: [db.databaseId, digest],
+      addPreviousOutputInEnv: false,
+    });
+
+    const address = $util.secret(owner);
+    const app = new sst.cloudflare.Worker("Closet", {
+      handler: "worker/index.ts",
+      accountId,
+      domain: hostname,
+      url: false,
+      compatibility: { date: "2026-08-01", flags: ["nodejs_compat"] },
+      // SST creates env.DB, env.BUCKET and env.ASSETS from these declarations.
+      link: [db, photos],
+      assets: {
+        directory,
+        notFoundHandling: "single-page-application",
+        runWorkerFirst: true,
+      },
+      environment: { APP_ORIGIN: origin, MAIL_FROM: sender },
+      transform: {
+        worker(args) {
+          // Preserve the resource and static asset bindings SST assembled.
+          args.bindings = $resolve({ base: args.bindings, email: address }).apply(
+            ({ base, email }) => [
+              ...(base ?? []),
+              { type: "secret_text", name: "OWNER_EMAIL", text: email },
+              { type: "send_email", name: "EMAIL", destinationAddress: email },
+            ],
+          );
+        },
+      },
+    }, { dependsOn: [migrations, privatePhotos] });
+
+    return {
+      url: origin,
+      databaseId: db.databaseId,
+      databaseName: db.nodes.database.name,
+      bucketName: photos.name,
+      workerName: app.nodes.worker.scriptName,
+      accountId,
+      stage: $app.stage,
+    };
+  },
+});

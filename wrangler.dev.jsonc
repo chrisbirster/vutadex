@@ -1,0 +1,11 @@
+{
+  "name":"vutadex-local",
+  "main":"worker/index.ts",
+  "compatibility_date":"2026-08-01",
+  "compatibility_flags":["nodejs_compat"],
+  "assets":{"directory":"frontend/dist","binding":"ASSETS","run_worker_first":true},
+  "d1_databases":[{"binding":"DB","database_name":"vutadex-local","database_id":"00000000-0000-4000-9000-000000000001","migrations_dir":"migrations"}],
+  "r2_buckets":[{"binding":"BUCKET","bucket_name":"vutadex-private-local"}],
+  "send_email":[{"name":"EMAIL"}],
+  "vars":{"APP_ORIGIN":"http://localhost:8787","MAIL_FROM":"closet@example.test","OWNER_EMAIL":"owner@example.test"}
+}

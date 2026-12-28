@@ -1,0 +1,26 @@
+{
+  "name": "vutadex-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "test": "node --test tests/*.mjs"
+  },
+  "dependencies": {
+    "solid-js": "2.0.6",
+    "@solidjs/web": "2.0.6",
+    "@solidjs/router": "2.0.1"
+  },
+  "devDependencies": {
+    "vite": "8.4.6",
+    "@solidjs/vite-plugin": "3.0.1",
+    "@tailwindcss/vite": "4.3.5",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "@types/node": "^22.19.0",
+    "jsdom": "^27.4.0",
+    "prettier": "^3.8.2"
+  }
+}
