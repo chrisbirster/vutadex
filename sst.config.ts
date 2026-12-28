@@ -15,6 +15,19 @@ export default $config({
   async run() {
     const { readConfig, buildClient, migrationDigest } = await import("./infra/helpers.mjs");
     const { accountId, origin, hostname, sender, owner } = readConfig(process.env);
+    // The existing flashcard Worker remains the origin for the root hostname.
+    // An exact route can be removed independently to restore that homepage.
+    const apex = hostname === "vutadex.com";
+    if (apex && $app.stage !== "production") {
+      throw new Error("Only the production stage may serve vutadex.com.");
+    }
+    const zone = apex
+      ? await cloudflare.getZone({ filter: { name: hostname, account: { id: accountId } } })
+      : undefined;
+    if (apex && (!zone || zone.name !== hostname || zone.account.id !== accountId ||
+        zone.status !== "active" || zone.paused)) {
+      throw new Error("Expected the active vutadex.com zone in the configured Cloudflare account.");
+    }
     const root = $cli.paths.root;
     const directory = buildClient(root, owner);
     const digest = migrationDigest(root);
@@ -49,7 +62,7 @@ export default $config({
     const app = new sst.cloudflare.Worker("Closet", {
       handler: "worker/index.ts",
       accountId,
-      domain: hostname,
+      domain: apex ? undefined : hostname,
       url: false,
       compatibility: { date: "2026-08-01", flags: ["nodejs_compat"] },
       // SST creates env.DB, env.BUCKET and env.ASSETS from these declarations.
@@ -73,6 +86,14 @@ export default $config({
         },
       },
     }, { dependsOn: [migrations, privatePhotos] });
+
+    if (zone) {
+      new cloudflare.WorkersRoute("ClosetApex", {
+        zoneId: zone.id,
+        pattern: "vutadex.com/*",
+        script: app.nodes.worker.scriptName,
+      }, { dependsOn: [app] });
+    }
 
     return {
       url: origin,

@@ -17,3 +17,6 @@ secrets/
 frontend/site-build/
 
 .qa-*
+
+# Generated from Cloudflare resources during SST deployment
+sst-env.d.ts
