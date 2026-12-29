@@ -62,6 +62,9 @@ export default $config({
     const signup = process.env.PUBLIC_SIGNUP === "1";
     const stripeKey = process.env.STRIPE_SECRET_KEY?.trim();
     const webhookKey = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    const portalId = process.env.STRIPE_PORTAL_CONFIGURATION_ID?.trim();
+    if ((portalId && !/^bpc_[A-Za-z0-9]+$/.test(portalId)) || (stripeKey && !portalId))
+      throw new Error("Supply the dedicated Stripe portal configuration ID (bpc_…) with live credentials.");
     if (!!stripeKey !== !!webhookKey ||
         (stripeKey && (!/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(stripeKey) ||
           !/^whsec_[A-Za-z0-9]+$/.test(webhookKey!))))
@@ -70,6 +73,9 @@ export default $config({
       { name: "STRIPE_SECRET_KEY", type: "secret_text", text: $util.secret(stripeKey) },
       { name: "STRIPE_WEBHOOK_SECRET", type: "secret_text", text: $util.secret(webhookKey) },
     ] : [];
+    if (portalId) payments.push({
+      name: "STRIPE_PORTAL_CONFIGURATION_ID", type: "secret_text", text: $util.secret(portalId),
+    });
     const app = new sst.cloudflare.Worker("Closet", {
       handler: "worker/index.ts",
       accountId,
@@ -86,6 +92,9 @@ export default $config({
       environment: { APP_ORIGIN: origin, MAIL_FROM: sender, PUBLIC_SIGNUP: signup ? "1" : "0", PUBLIC_EMAIL_DAILY_LIMIT: "500" },
       transform: {
         worker(args) {
+          // Keep dashboard-managed secrets not supplied by this deployment.
+          // Explicitly supplied values take precedence for rotation.
+          args.keepBindings = ["secret_text"];
           // Preserve the resource and static asset bindings SST assembled.
           args.bindings = $resolve({ base: args.bindings, email: address, payments }).apply(
             ({ base, email, payments }) => [

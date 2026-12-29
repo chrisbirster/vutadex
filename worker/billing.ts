@@ -44,11 +44,15 @@ function config(env: Env) {
     (hostname === "vutadex.com" || hostname.endsWith(".vutadex.com"))
   )
     return null;
-  return { key, secret, live };
+  // Keep existing entitlements and webhook reconciliation working if the
+  // dedicated portal is missing. Never fall back to the account-wide portal.
+  const id = env.STRIPE_PORTAL_CONFIGURATION_ID;
+  const portal = id && /^bpc_[A-Za-z0-9]+$/.test(id) ? id : null;
+  return { key, secret, live, portal };
 }
 
 export function billingEnabled(env: Env) {
-  return !!config(env);
+  return !!config(env)?.portal;
 }
 
 function client(key: string) {
@@ -75,8 +79,8 @@ export async function plusStatus(env: Env, user: User) {
     row?.paid_until && row.paid_until > now() ? row.paid_until : null;
   return {
     plan: owner || periodEnd ? ("plus" as const) : ("free" as const),
-    billingEnabled: !!settings,
-    canManage: !!row?.customer_id,
+    billingEnabled: !!settings?.portal,
+    canManage: !!settings?.portal && !!row?.customer_id,
     periodEnd,
   };
 }
@@ -321,7 +325,8 @@ export async function billing(req: Request, env: Env, user: User) {
   )
     return notFound();
   const settings = config(env);
-  if (!settings) return unavailable();
+  if (!settings || (!settings.portal && path !== "/api/billing/sync"))
+    return unavailable();
   if (isOwner(env, user))
     return response({ error: "Plus is included on this account." }, 422);
   const input = await jsonBody(req);
@@ -361,7 +366,9 @@ export async function billing(req: Request, env: Env, user: User) {
       return response(await plusStatus(env, user));
     }
     if (!customer) return notFound();
+    if (!settings.portal) return unavailable();
     const session = await stripe.billingPortal.sessions.create({
+      configuration: settings.portal,
       customer,
       return_url: env.APP_ORIGIN + "/outfits?billing=return",
     });

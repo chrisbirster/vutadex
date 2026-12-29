@@ -18,7 +18,8 @@ Use the root README to preview locally. The production steps here create Cloudfl
 | `MAIL_FROM` | Plain sender mailbox on the enabled sending domain |
 | `OWNER_EMAIL` | Single verified owner mailbox matching the private export |
 | `PUBLIC_SIGNUP` | Set to `1` for public email signup and multi-user login. An unset value restricts logins and sessions to the original owner. |
-| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Live secrets for [Plus checkout](stripe.md). Both must be supplied on every billing-enabled deployment. Omit both while waiting for Stripe to enable the Plus interest form. |
+| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Live [Plus checkout](stripe.md) credentials. Supply both together with the portal ID through SST or store both as Cloudflare Worker secrets. SST preserves existing secret bindings on the same Worker. |
+| `STRIPE_PORTAL_CONFIGURATION_ID` | Dedicated Vutadex Plus portal ID (`bpc_…`). Supply through SST or as a Cloudflare Worker secret. Required for sales and portal access. |
 
 SST binds Workers AI as AI. The model runs only for an explicit Plus request and is subject to provider usage charges. Recheck the API limits and paid plan before opening signups. Verify the previous release's settings before redeploying. A missing signing key disables subscription access and checkout and does not cancel subscriptions.
 
