@@ -3,6 +3,11 @@ export interface Env {
   BUCKET: R2Bucket;
   ASSETS: Fetcher;
   EMAIL: SendEmail;
+  PUBLIC_SIGNUP?: string;
+  PUBLIC_EMAIL_DAILY_LIMIT?: string;
+  AI?: Ai;
+  STRIPE_SECRET_KEY?: string;
+  STRIPE_WEBHOOK_SECRET?: string;
   APP_ORIGIN: string;
   MAIL_FROM: string;
   OWNER_EMAIL: string;

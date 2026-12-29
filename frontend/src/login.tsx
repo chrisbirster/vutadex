@@ -1,6 +1,6 @@
 import { createSignal, Show, Match, Switch, onSettled } from "solid-js";
 import { Brand, Icon } from "./common";
-import { load, submit, status, sitePreview } from "./state";
+import { access, signedIn, load, submit, status, sitePreview } from "./state";
 
 // Extract the single-use credential before the router observes the URL.
 // Keep it in memory only and require a deliberate confirmation click.
@@ -20,18 +20,36 @@ export function Login() {
   );
   const [working, work] = createSignal(false),
     [error, fail] = createSignal("");
+  const [recipient, setRecipient] = createSignal("");
+  async function identify(token: string) {
+    setRecipient("");
+    try {
+      const result = await submit("auth/preview", { token });
+      if (pending !== token) return;
+      if (!result.email) throw Error();
+      setRecipient(result.email);
+    } catch {
+      if (pending !== token) return;
+      reset();
+      fail(
+        "This link could not be verified. Request a fresh link and open the latest email.",
+      );
+    }
+  }
   let email!: HTMLInputElement,
     locked = false;
   // Pasting a link into the waiting tab changes only the fragment.
   // In that case the browser keeps this document and does not rerun the module.
   onSettled(() => {
     if (sitePreview) return;
+    if (pending) void identify(pending);
     const consumeFragment = () => {
       if (location.pathname !== "/login" || !location.hash) return;
       const next = new URLSearchParams(location.hash.slice(1)).get("token");
       history.replaceState(null, "", "/login");
       if (!next || locked) return;
       pending = next;
+      void identify(next);
       fail("");
       change("confirm");
     };
@@ -56,7 +74,7 @@ export function Login() {
       if (!result.ok) throw Error();
       if (confirming) {
         pending = null;
-        await load();
+        await signedIn();
       } else change("sent");
     } catch {
       if (mode() === "confirm") {
@@ -121,7 +139,9 @@ export function Login() {
             <Match when={mode() === "email"}>
               <h1 class="text-[2rem] tracking-tight">Open your closet</h1>
               <p class="mt-3">
-                Enter your account email to receive a one-time sign-in link.
+                {access().signup
+                  ? "Sign in or create your free account with one email link. Your new closet starts empty and private."
+                  : "Enter your account email to receive a one-time sign-in link."}
               </p>
               <form
                 class="mt-7 flex flex-col gap-4"
@@ -152,8 +172,9 @@ export function Login() {
             <Match when={mode() === "sent"}>
               <h1 class="text-[2rem] tracking-tight">Check your inbox</h1>
               <p class="mt-3" role="status">
-                If this address has access, a sign-in link is on its way. Open
-                it within 10 minutes and confirm to continue.
+                Look for an email from Vutadex. Open the link within 10 minutes
+                and confirm your address. If it hasn’t arrived, check spam or
+                wait a minute before trying again.
               </p>
               <button class="btn mt-6 w-full" onClick={reset}>
                 Try another email
@@ -162,12 +183,16 @@ export function Login() {
             <Match when={mode() === "confirm"}>
               <h1 class="text-[2rem] tracking-tight">Confirm sign-in</h1>
               <p class="mt-3">
-                Continue only if you requested this link. It signs you in on
-                this device.
+                <Show when={recipient()} fallback="Checking your link…">
+                  Continue only if you requested a link for{" "}
+                  <strong class="break-all">{recipient()}</strong>. This signs
+                  you in on this device and creates a free closet on your first
+                  visit.
+                </Show>
               </p>
               <button
                 class="btn blue mt-6 w-full"
-                disabled={working()}
+                disabled={working() || !recipient()}
                 onClick={send}
               >
                 {working() ? "Signing in…" : "Sign in to Vutadex"}
@@ -189,7 +214,7 @@ export function Login() {
         </section>
         <div class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-600 [&_svg]:size-4">
           <Icon name="lock" />
-          Private wardrobe · Invite only
+          Private wardrobe · Passwordless sign-in
         </div>
       </div>
     </div>

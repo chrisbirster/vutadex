@@ -1,6 +1,7 @@
 import { createRouter, useLocation, useNavigate } from "@solidjs/router";
 import { render, type JSX } from "@solidjs/web";
 import { createEffect, For, Show, onSettled } from "solid-js";
+import { handleBillingReturn } from "./membership";
 import { Landing } from "./landing";
 import { Login, hasToken } from "./login";
 import { Icon, Brand } from "./common";
@@ -64,7 +65,7 @@ function Root(props: { children: JSX.Element }) {
   );
   onSettled(() => {
     if (hasToken()) setStatus("guest");
-    else void load();
+    else void load().then(handleBillingReturn);
     const wake = () => {
       setToday(iso());
       if (status() === "ready") void load(true);

@@ -534,3 +534,69 @@ test("D1 revokes direct URLs immediately on removal, then retries failed R2 clea
   assert.equal(count(), 0);
   await check(old, false);
 });
+
+test("two public signups and the original owner keep separate closets, photos and sessions", async (t) => {
+  const { db, env, api, login, upload, closet } = fixture(t);
+  const store = async (cookie, photo, name) => {
+    const data = wardrobe(photo);
+    data.items[0].name = name;
+    data.split = true;
+    const r = await api("closet", {
+      method: "PUT",
+      cookie,
+      json: { revision: 1, data },
+    });
+    assert.equal(r.status, 200);
+    return data;
+  };
+  const original = await login();
+  const key = await upload(original);
+  const ownerData = await store(original, key, "Owner-only photo");
+  env.PUBLIC_SIGNUP = "1";
+  const first = await login("first@example.test");
+  const second = await login("second@example.test");
+  const firstKey = await upload(first);
+  const secondKey = await upload(second);
+  const firstData = await store(first, firstKey, "First private photo");
+  const secondData = await store(second, secondKey, "Second private photo");
+  const rows = [
+    [original, key, ownerData],
+    [first, firstKey, firstData],
+    [second, secondKey, secondData],
+  ];
+  for (const [cookie, photo, data] of rows) {
+    const account = await closet(cookie);
+    assert.deepEqual(account.data, data);
+    const savedPhoto = db.prepare("SELECT * FROM photos WHERE id=?").get(photo);
+    assert.equal(savedPhoto.user_id, account.user.id);
+    assert.equal(
+      savedPhoto.object_key,
+      "users/" + account.user.id + "/photos/" + photo,
+    );
+    for (const [otherCookie, otherPhoto, otherData] of rows) {
+      if (cookie === otherCookie) continue;
+      const otherId = (await closet(otherCookie)).user.id;
+      const get = await api("closet?userId=" + otherId, { cookie });
+      assert.deepEqual((await get.json()).data, data);
+      assert.equal(
+        (await api("image?id=" + otherPhoto + "&userId=" + otherId, { cookie }))
+          .status,
+        404,
+      );
+      const saveForeign = await api("closet", {
+        method: "PUT",
+        cookie,
+        json: { revision: account.revision, data: otherData },
+      });
+      assert.equal(saveForeign.status, 404);
+      assert.deepEqual(await closet(cookie), account);
+    }
+  }
+  await api("auth/logout", { cookie: second, json: {} });
+  assert.equal((await api("closet", { cookie: second })).status, 401);
+  assert.deepEqual((await closet(first)).data, firstData);
+  assert.deepEqual((await closet(original)).data, ownerData);
+  env.PUBLIC_SIGNUP = "0";
+  assert.equal((await api("closet", { cookie: first })).status, 401);
+  assert.deepEqual((await closet(original)).data, ownerData);
+});

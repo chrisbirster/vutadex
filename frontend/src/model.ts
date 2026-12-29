@@ -158,7 +158,7 @@ export function rank(i: Piece) {
   const r = displayOrder.indexOf(i.id);
   return i.id > 144 ? -i.id : r === -1 ? 100 + i.id : r;
 }
-export async function upload(file: File) {
+export async function upload(file: File, account: string) {
   const bitmap = await createImageBitmap(file);
   const ratio = Math.min(1, 1250 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement("canvas");
@@ -176,10 +176,15 @@ export async function upload(file: File) {
   const res = await fetch("/api/image", {
     method: "POST",
     body,
-    headers: { "Content-Type": "image/jpeg", "x-closet": "photo" },
+    headers: {
+      "Content-Type": "image/jpeg",
+      "x-closet": "photo",
+      "X-Vutadex-User": account,
+    },
     credentials: "same-origin",
     redirect: "error",
   });
+  if (res.status === 429) throw Error("limit");
   if (!res.ok)
     throw Error(
       res.status === 401 || res.status === 403 ? "session" : "upload",

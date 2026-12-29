@@ -1,9 +1,12 @@
+import { billing, billingEnabled, plusStatus, webhook } from "./billing.ts";
+import { stylist } from "./stylist.ts";
 import { auth, session } from "./auth.ts";
 import { type Env, InputError, response, notFound } from "./http.ts";
 import { wardrobe } from "./wardrobe.ts";
 import { waitlist } from "./waitlist.ts";
 const authRoutes = new Set([
   "/api/auth/request",
+  "/api/auth/preview",
   "/api/auth/confirm",
   "/api/auth/logout",
 ]);
@@ -16,6 +19,9 @@ async function dispatch(req: Request, env: Env, ctx: ExecutionContext) {
   )
     return notFound();
   if (path.startsWith("/api/")) {
+    // This server-to-server endpoint authenticates the original signed bytes.
+    if (path === "/api/billing/webhook")
+      return req.method === "POST" ? webhook(req, env) : notFound();
     if (req.headers.get("sec-fetch-site") === "cross-site")
       return response({ error: "Cross-site request denied." }, 403);
     if (req.method !== "GET" && req.headers.get("origin") !== env.APP_ORIGIN)
@@ -25,8 +31,41 @@ async function dispatch(req: Request, env: Env, ctx: ExecutionContext) {
     if (authRoutes.has(path))
       return req.method === "POST" ? auth(path, req, env, ctx) : notFound();
     const user = await session(req, env);
-    if (!user) return response({ error: "Sign in to view your closet." }, 401);
-    return wardrobe(req, env, user);
+    if (!user)
+      return response(
+        {
+          error: "Sign in to view your closet.",
+          ...(path === "/api/closet" && req.method === "GET"
+            ? {
+                signup: env.PUBLIC_SIGNUP === "1",
+                billing: billingEnabled(env),
+              }
+            : {}),
+        },
+        401,
+      );
+    // The session is authoritative. The extra header rejects a stale tab if
+    // someone else has signed in since that tab loaded its private state.
+    if (
+      req.method !== "GET" &&
+      env.PUBLIC_SIGNUP === "1" &&
+      req.headers.get("x-vutadex-user") !== user.id
+    )
+      return response({ error: "Account changed. Reload your closet." }, 403);
+    if (path.startsWith("/api/billing/")) return billing(req, env, user);
+    if (path === "/api/image" && req.method === "GET")
+      return wardrobe(req, env, user);
+    const membership = {
+      ...(await plusStatus(env, user)),
+      aiEnabled: !!env.AI,
+    };
+    if (path === "/api/stylist") {
+      if (req.method !== "POST") return notFound();
+      if (membership.plan !== "plus")
+        return response({ error: "AI styling is included with Plus." }, 402);
+      return stylist(req, env, user);
+    }
+    return wardrobe(req, env, user, membership);
   }
   if (!["GET", "HEAD"].includes(req.method) || path.startsWith("/catalog/"))
     return notFound();
@@ -51,7 +90,10 @@ async function dispatch(req: Request, env: Env, ctx: ExecutionContext) {
     path === "/" &&
     !url.search &&
     r.ok;
-  r.headers.set("X-Robots-Tag", landing ? "index, follow" : "noindex, nofollow");
+  r.headers.set(
+    "X-Robots-Tag",
+    landing ? "index, follow" : "noindex, nofollow",
+  );
   if (!asset) r.headers.set("Cache-Control", "no-store");
   return r;
 }

@@ -15,7 +15,7 @@ npm start
 ```
 
 1. Open [Vutadex on localhost](http://localhost:8787) in Chrome. Use this exact hostname.
-2. Select **Sign in**, enter `owner@example.test` and select **Email me a sign-in link**. The local test inbox displays the private one-time link in the terminal. No email leaves your computer.
+2. Select **Sign in**, enter `owner@example.test` and select **Email me a sign-in link**. For a second private closet try a fresh address ending in @example.test. The local test inbox displays the private one-time link in the terminal. No email leaves your computer.
 3. Open that link and select **Sign in to Vutadex**. Each link expires in 10 minutes. Wait at least one minute between requests.
 4. Open an item to change seasons, location or storage status, or log a wear. Use the selection control to update a group of items together. Use **Build outfit** to save a combination. **Planner** works with the conditions you choose. **Stats** shows recorded wear history.
 
@@ -25,15 +25,21 @@ Use Control-C to stop the local server. Once initialized, `npm run dev` starts i
 
 Guests at `/` can mix nine original sample garments, try the stylist, compare proposed plans or join the waitlist. Members can sign in at `/login`. The indexable landing page uses a reviewed public image with a pinned SHA-256 digest in the asset check. Never replace it with photos from a private closet.
 
-Signed-in members can open **Outfits**, choose a season, weather and occasion and build around one garment. Suggestions use eligible pieces, color, team tags, favorites and wear history. Members can try alternatives, customize, save and log a wear. No AI or automatic forecast service is called.
+Signed-in members can open **Outfits**, choose a season, weather and occasion and build around one garment. Suggestions use eligible pieces, color, team tags, favorites and wear history. Members can try alternatives, customize, save and log a wear. Free suggestions run locally. Plus members can ask Workers AI to rank eligible combinations and explain one choice. Weather is selected manually.
 
-Apply migration 0003 before deploying this Worker. Waitlist signup and removal are rate-limited, same-origin requests. The waitlist stores only email, the first selected plan, signup time and consent version. A waitlist entry never grants account access. No customer billing, launch mail or public account creation is enabled. The prices and capacity limits are proposals.
+Apply all numbered D1 migrations before deploying this Worker. Waitlist signup and removal are rate-limited, same-origin requests. The waitlist stores only email, the first selected plan, signup time and consent version. A waitlist entry never grants account access. Set PUBLIC_SIGNUP=1 on deployment to allow verified visitors to create a Free account. The public page shows a Plus waitlist until Stripe is configured. Users can manage their plan from closet settings. See [billing setup](infra/stripe.md).
 
 To count unique current opt-ins in D1 without exporting contact information, use this query.
 
 ```sql
 SELECT plan, COUNT(*) AS opt_ins FROM waitlist GROUP BY plan ORDER BY plan;
 ```
+
+## Free and Plus
+
+Free closets hold 100 pieces. Plus holds 1,000 and includes optional AI styling. The existing owner has Plus without billing. Expiration leaves items, history, editing, replacement and export available, while growth above the current limit is blocked. The server checks identity and plan on every protected operation. It permits eight pending uploads per account, retries orphan removal, and prunes abandoned uploads over a day old on the next upload.
+
+The **Outfits** tab offers a private local stylist. **Ask AI to pick** sends only generic, allowlisted clothing descriptions and selected conditions to Cloudflare Workers AI. Stored and retired clothes, names, notes, emails, identifiers, photo bytes, and private links stay out of the prompt. Only a selection from server-generated combinations is accepted. Limits are 3 requests per minute, 100 per UTC calendar month per Plus account and 120 per UTC day across the app. Provider failures count toward the allowance. Local suggestions remain available.
 
 ## Managing items
 
@@ -49,7 +55,7 @@ The ChatGPT preview, this local copy and your Cloudflare account each have separ
 
 ## Access model
 
-- The server issues links only to an already provisioned owner. There is no signup or automatic claim by the first visitor.
+- New visitors verify a one-time email link before D1 creates an account and an empty wardrobe in the same transaction. No visitor can claim the original catalog. Closed mode limits access to its owner.
 - A random one-use link is redeemed by a deliberate confirmation. Tokens and sessions are hashed in D1. Sessions expire after 14 days and can be revoked by signing out.
 - Every photo has a required `photos.user_id` foreign key. The Worker uses the authenticated ID for database checks and R2 paths. The client cannot specify the owner. Direct image requests require an active session.
 - A private link grants access to anyone who redeems it first. Protect the mailbox, Cloudflare admin account, local backups and browser. Access restrictions in Vutadex do not change sharing permissions on the source Google Photos album.

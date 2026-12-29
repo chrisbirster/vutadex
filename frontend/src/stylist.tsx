@@ -9,12 +9,23 @@ import {
   find,
   inspect,
   items,
+  record,
   save,
+  show,
+  submit,
   today,
   wear,
 } from "./state";
 import { explainIdea, occasions, suggest } from "./recommend";
 import "./stylist.css";
+
+const preferences = [
+  "Polished and minimal",
+  "Bold contrast",
+  "Comfort first",
+  "Unexpected pairing",
+];
+type Pick = { ids: number[]; reason: string; remaining: number };
 
 export function Stylist() {
   const go = useNavigate();
@@ -29,6 +40,22 @@ export function Stylist() {
   const [occasion, setOccasion] = createSignal(occasions[0]);
   const [pin, setPin] = createSignal(0);
   const [index, setIndex] = createSignal(0);
+  const [preference, setPreference] = createSignal(preferences[0]);
+  const [pending, setPending] = createSignal(false);
+  const [pick, setPick] = createSignal<(Pick & { key: string }) | null>(null);
+  const [problem, setProblem] = createSignal({ key: "", message: "" });
+  const membership = () => record()?.membership;
+  const canAsk = () => membership()?.plan === "plus" && membership()?.aiEnabled;
+  const settings = () => ({
+    season: season(),
+    weather: weather(),
+    occasion: occasion(),
+    pin: pin(),
+    day: today(),
+    revision: record()?.revision,
+    preference: preference(),
+  });
+  const key = () => JSON.stringify([record()?.user.id, settings()]);
   const eligible = createMemo(() =>
     items()
       .filter((i) => i.status === "active" && inSeason(i, season()))
@@ -48,6 +75,45 @@ export function Stylist() {
   );
   const position = () => index() % (choices().length || 1);
   const ids = () => choices()[position()] ?? [];
+  const activePick = () => {
+    const result = pick();
+    return canAsk() &&
+      result?.key === key() &&
+      result.ids.join() === ids().join()
+      ? result
+      : null;
+  };
+  async function requestPick() {
+    if (!canAsk() || !ids().length || busy() || pending()) return;
+    const context = key();
+    setPick(null);
+    setProblem({ key: "", message: "" });
+    setPending(true);
+    try {
+      const result = (await submit("stylist", {
+        ...settings(),
+        consent: true,
+      })) as Pick;
+      if (context !== key() || !canAsk()) return;
+      const chosen = choices().findIndex(
+        (look) => look.join() === result.ids?.join(),
+      );
+      if (chosen < 0 || !result.reason)
+        throw Error("No AI match. Try another style goal.");
+      setIndex(chosen);
+      setPick({ ...result, key: context });
+    } catch (err) {
+      if (context === key())
+        setProblem({
+          key: context,
+          message:
+            (err instanceof Error ? err.message : "AI is unavailable.") +
+            " You can still browse local suggestions.",
+        });
+    } finally {
+      setPending(false);
+    }
+  }
   const saved = () =>
     data().outfits.some(
       (l) =>
@@ -132,6 +198,74 @@ export function Stylist() {
           Uses your favorites and wear history. Stored and retired pieces stay
           out.
         </small>
+        <Show when={membership() && choices().length}>
+          <Show
+            when={membership()?.plan === "plus"}
+            fallback={
+              <button class="btn" onClick={() => show("membership")}>
+                Explore the Plus AI stylist <Icon name="right" />
+              </button>
+            }
+          >
+            <Show
+              when={canAsk()}
+              fallback={
+                <small>
+                  The AI stylist is offline. You can still browse local
+                  suggestions.
+                </small>
+              }
+            >
+              <details class="stylist-ai">
+                <summary>
+                  AI stylist <span>Plus</span>
+                </summary>
+                <label>
+                  Style goal
+                  <select
+                    value={preference()}
+                    onChange={(e) => setPreference(e.currentTarget.value)}
+                  >
+                    <For each={preferences}>
+                      {(goal) => <option>{goal}</option>}
+                    </For>
+                  </select>
+                </label>
+                <small id="ai-notice">
+                  Asking sends your choices and generic garment types, colors
+                  and style tags to Cloudflare Workers AI. Photos, names, notes
+                  and wear history stay private.
+                </small>
+                <button
+                  class="btn blue"
+                  disabled={busy() || pending()}
+                  onClick={requestPick}
+                  aria-describedby="ai-notice ai-limits"
+                >
+                  <Icon name="outfits" />
+                  {pending() ? "Choosing a look…" : "Ask AI to pick"}
+                </button>
+                <small id="ai-limits">
+                  Up to 3 requests per minute and 100 per month (UTC). Failed
+                  attempts count toward your limit. The app shares a daily
+                  allowance of 120 requests.
+                </small>
+                <a
+                  href="https://github.com/meta-llama/llama-models/blob/main/models/llama3_3/LICENSE"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Built with Llama
+                </a>
+              </details>
+            </Show>
+          </Show>
+        </Show>
+        <Show when={problem().key === key()}>
+          <small class="stylist-problem" role="status">
+            {problem().message}
+          </small>
+        </Show>
       </div>
       <div class="stylist-result">
         <Show
@@ -190,7 +324,21 @@ export function Stylist() {
             </For>
           </div>
           <p aria-live="polite">
-            {explainIdea(ids().map(find), weather(), occasion(), recentSince())}
+            <Show
+              when={activePick()}
+              fallback={explainIdea(
+                ids().map(find),
+                weather(),
+                occasion(),
+                recentSince(),
+              )}
+            >
+              <strong class="stylist-pick">AI pick</strong>{" "}
+              {activePick()?.reason}
+              <small class="stylist-quota">
+                {activePick()?.remaining} AI requests left this month
+              </small>
+            </Show>
           </p>
           <div class="wrap">
             <button

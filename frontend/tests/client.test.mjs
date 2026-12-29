@@ -75,16 +75,22 @@ const mock = async (path, logged = false, seed = demo.data) => {
       assert.equal(options.credentials, "same-origin");
       assert.equal(options.headers["Content-Type"], "image/jpeg");
       assert.equal(options.headers["x-closet"], "photo");
+      assert.equal(options.headers["X-Vutadex-User"], record.user.id);
       assert.equal(options.body.type, "image/jpeg");
       logs.push([url]);
       return Response.json({ key: "new-photo-" + ++uploadCount });
     }
     const data = options.body && JSON.parse(options.body);
     logs.push([url, data]);
+    if (url === "/api/auth/preview")
+      return data.token === "sample"
+        ? Response.json({ email: "private@example.com" })
+        : Response.json({ error: "Invalid" }, { status: 400 });
     if (url === "/api/auth/confirm" && data.token === "sample") logged = true;
     if (url === "/api/closet") {
       if (!logged) return Response.json({ error: "login" }, { status: 401 });
       if (options.method === "PUT") {
+        assert.equal(options.headers["X-Vutadex-User"], record.user.id);
         assert.equal(data.revision, record.revision);
         record.data = data.data;
         record.revision++;
@@ -195,10 +201,11 @@ if (!preview)
   test("Remove the token immediately and require deliberate confirmation", async () => {
     const { w, logs, body, button, end } = await mock("/login#token=sample");
     assert.equal(w.location.hash, "");
-    assert.equal(logs.length, 0);
+    assert.deepEqual(logs, [["/api/auth/preview", { token: "sample" }]]);
+    assert.match(body(), /private@example.com/);
     assert.match(body(), /Confirm sign-in/);
     await button("Sign in to Vutadex");
-    assert.deepEqual(logs[0], ["/api/auth/confirm", { token: "sample" }]);
+    assert.deepEqual(logs[1], ["/api/auth/confirm", { token: "sample" }]);
     assert.equal(w.location.pathname, "/");
     assert.match(body(), /Test shirt/);
     end();
@@ -256,8 +263,7 @@ test("A rejected session on the next foreground check clears open item details a
 if (!preview)
   test("A rejected one-time link can be replaced without retaining its URL", async () => {
     const { w, body, button, q, end } = await mock("/login#token=invalid");
-    w.fetch = async () => Response.json({ error: "Invalid" }, { status: 400 });
-    await button("Sign in to Vutadex");
+    assert.doesNotMatch(body(), /Sign in to Vutadex/);
     assert.equal(w.location.hash, "");
     assert.match(body(), /could not be verified/);
     assert.ok(q("form input"));
@@ -554,3 +560,66 @@ if (!preview)
     assert.equal(q(".vx-sample"), null);
     end();
   });
+
+if (!preview) {
+  test("Open signup routes Free to a private login while keeping paid checkout unavailable without Stripe", async () => {
+    const { w, q, body, click, end } = await mock("/", true);
+    w.fetch = async () =>
+      Response.json({ signup: true, billing: false }, { status: 401 });
+    w.dispatchEvent(new w.Event("focus"));
+    await sleep();
+    assert.match(body(), /Build my closet/);
+    assert.doesNotMatch(body(), /invite-only/);
+    assert.match(q(".vx-plan.free").textContent, /Start free/);
+    await click(".vx-plan.plus .vx-cta");
+    assert.match(q("dialog").textContent, /Plus opens/);
+    assert.equal(q("dialog .vx-choices"), null);
+    end();
+  });
+  test("Plan changes use the current identity, chosen period and a trusted hosted destination", async () => {
+    const { w, record, q, body, button, click, end } = await mock("/", true);
+    record.membership = {
+      plan: "free",
+      billingEnabled: true,
+      aiEnabled: true,
+      canManage: false,
+      periodEnd: null,
+    };
+    w.dispatchEvent(new w.Event("focus"));
+    await sleep();
+    await click(".avatar");
+    await click("dialog button.row");
+    assert.match(q("dialog").textContent, /1,000 pieces/);
+    await click(".member-prices button:last-child");
+    assert.match(body(), /49 USD each year/);
+    const calls = [];
+    w.fetch = async (url, options) => {
+      calls.push([
+        url,
+        JSON.parse(options.body),
+        options.headers["X-Vutadex-User"],
+      ]);
+      return Response.json({
+        url: "https://checkout.stripe.com.example.test/session",
+      });
+    };
+    await button("Continue to Stripe");
+    assert.deepEqual(calls, [
+      ["/api/billing/checkout", { period: "year" }, record.user.id],
+    ]);
+    assert.match(body(), /Unable to verify/);
+    assert.equal(w.location.hostname, "wardrobe.example");
+    end();
+  });
+  test("Changing a return URL alone cannot unlock Plus", async () => {
+    const { w, q, body, logs, end } = await mock(
+      "/outfits?billing=success",
+      true,
+    );
+    assert.equal(w.location.search, "");
+    assert.equal(q(".stylist-ai"), null);
+    assert.doesNotMatch(body(), /Plus is active/);
+    assert.equal(logs.filter(([p]) => p.includes("checkout")).length, 0);
+    end();
+  });
+}

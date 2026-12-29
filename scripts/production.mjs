@@ -79,7 +79,7 @@ async function run() {
   const publicEnv = { ...env };
   for (const key of Object.keys(publicEnv)) {
     if (
-      /^(CLOUDFLARE_|CF_|VITE_|OWNER_EMAIL$|MAIL_FROM$|APP_ORIGIN$|SST_SECRET_)/.test(
+      /^(CLOUDFLARE_|STRIPE_|CF_|VITE_|OWNER_EMAIL$|MAIL_FROM$|APP_ORIGIN$|SST_SECRET_)/.test(
         key,
       )
     )

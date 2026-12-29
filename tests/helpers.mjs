@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 import worker from "../worker/index.ts";
@@ -142,6 +143,19 @@ export function fixture(t) {
     const h = new Headers({ "CF-Connecting-IP": "192.0.2.15", ...headers });
     if (cookie) h.set("Cookie", cookie);
     if (method !== "GET" && from !== null) h.set("Origin", from);
+    if (cookie && method !== "GET" && !h.has("X-Vutadex-User")) {
+      // Simulate the real client's identity guard. A stale-tab test can supply
+      // its own header to represent a cookie replaced in another tab.
+      const token = cookie.match(
+        /(?:^|;\s*)__Host-vutadex=([0-9a-f]{64})/,
+      )?.[1];
+      if (token) {
+        const session = db
+          .prepare("SELECT user_id FROM sessions WHERE token_hash=?")
+          .get(createHash("sha256").update(token).digest("hex"));
+        if (session) h.set("X-Vutadex-User", session.user_id);
+      }
+    }
     if (json !== undefined) {
       h.set("Content-Type", "application/json");
       body = JSON.stringify(json);
@@ -167,7 +181,7 @@ export function fixture(t) {
     assert.equal(res.status, 200);
     assert.equal(mail.length, before + 1);
     const msg = mail.at(-1);
-    assert.equal(msg.to, email);
+    assert.equal(msg.to, email.trim().toLowerCase());
     const url = new URL(
       msg.text.match(/https:\/\/[^\s<>]+\/login#token=[a-zA-Z0-9._~-]+/)?.[0],
     );
