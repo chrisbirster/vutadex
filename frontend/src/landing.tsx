@@ -1,3 +1,4 @@
+import { access } from "./state";
 import { suggest, explainIdea } from "./recommend";
 import { createMemo, createSignal, For, Show, onSettled } from "solid-js";
 import { Brand, Icon } from "./common";
@@ -63,19 +64,21 @@ const plans = [
   {
     name: "Plus",
     id: "plus",
-    line: "Plan the week, the weather and the trip.",
+    line: "Get a second opinion on what to wear.",
     features: [
       "Everything in Free, with up to 1,000 items",
-      "Optional AI photo tagging and styling",
-      "Weekly outfits based on the forecast",
-      "Trip packing lists and cost per wear",
+      "Up to 100 AI styling requests per month",
+      "Choose a mood, the weather and an occasion",
+      "See why the pieces work together",
     ],
   },
 ] as const;
-const questions = [
+const questions = () => [
   [
     "Can I start using Vutadex today?",
-    "You can try the sample closet above without signing in. Personal closets are invite-only while we prepare the first January invitations. The waitlist is free, and joining it doesn’t start a subscription.",
+    access().signup
+      ? "Yes. Enter your email and confirm the one-time link we send. Your first sign-in creates an empty private closet with space for 100 pieces. No payment details are needed."
+      : "You can try the sample closet above without signing in. Personal closets are invite-only while we prepare the first January invitations. The waitlist is free, and joining it doesn’t start a subscription.",
   ],
   [
     "Will anyone else see my clothes?",
@@ -87,11 +90,15 @@ const questions = [
   ],
   [
     "Do I need AI or a paid plan?",
-    "No. Basic outfit suggestions use the details you add to your clothes. The planned Plus tools for photo tagging and AI styling will be optional.",
+    "No. Free suggestions use the details you add to your clothes. With Plus, you can also ask Cloudflare AI to choose a look. It gets a short list of garment descriptions and your style preferences. Photos, names, email addresses and private notes stay out of the AI request.",
   ],
   [
-    "What happens when I join?",
-    "We keep your email, plan preference and signup time to contact you about the launch. You can leave the list from the bottom of this page. If you signed up before, we keep your first choice.",
+    access().signup ? "How do I upgrade?" : "What happens when I join?",
+    access().signup
+      ? access().billing
+        ? "Open your closet settings and select your plan. Choose monthly or yearly billing, then complete checkout with Stripe. You can cancel in Manage billing."
+        : "Start with a free closet now. Join the Plus waitlist for a launch email. You’ll stay on Free until you choose to subscribe."
+      : "We keep your email, plan preference and signup time to contact you about the launch. You can leave the list from the bottom of this page. If you signed up before, we keep your first choice.",
   ],
 ];
 function Swatch(p: { id: number }) {
@@ -221,30 +228,38 @@ function Waitlist(p: { intent: Intent; annual: boolean; close: () => void }) {
           <p>
             {remove
               ? "Enter the address you used to join. This only affects launch emails."
-              : "Join the January waitlist. Pick the plan you’re interested in. No payment today."}
+              : access().signup
+                ? "Get an email when Plus opens. No payment today."
+                : "Join the January waitlist. Pick the plan you’re interested in. No payment today."}
           </p>
           <form onSubmit={send}>
             <Show when={!remove}>
-              <div class="vx-choices" role="group" aria-label="Plan preference">
-                <For each={plans}>
-                  {(v) => (
-                    <button
-                      type="button"
-                      aria-pressed={plan() === v.id ? "true" : "false"}
-                      onClick={() => choose(v.id)}
-                    >
-                      {v.name}
-                      <span>
-                        {v.id === "free"
-                          ? "$0"
-                          : p.annual
-                            ? "$49/yr"
-                            : "$5.99/mo"}
-                      </span>
-                    </button>
-                  )}
-                </For>
-              </div>
+              <Show when={!access().signup}>
+                <div
+                  class="vx-choices"
+                  role="group"
+                  aria-label="Plan preference"
+                >
+                  <For each={plans}>
+                    {(v) => (
+                      <button
+                        type="button"
+                        aria-pressed={plan() === v.id ? "true" : "false"}
+                        onClick={() => choose(v.id)}
+                      >
+                        {v.name}
+                        <span>
+                          {v.id === "free"
+                            ? "$0"
+                            : p.annual
+                              ? "$49/yr"
+                              : "$5.99/mo"}
+                        </span>
+                      </button>
+                    )}
+                  </For>
+                </div>
+              </Show>
               <input
                 class="vx-honey"
                 name="website"
@@ -437,7 +452,8 @@ function Demo(p: { onClose: () => void; onJoin: () => void }) {
             Try another
           </button>
           <button class="vx-cta" onClick={p.onJoin}>
-            Join waitlist <Icon name="right" />
+            {access().signup ? "Start free" : "Join waitlist"}{" "}
+            <Icon name="right" />
           </button>
         </div>
       </div>
@@ -453,6 +469,13 @@ export function Landing() {
   const [custom, edit] = createSignal(false);
   const [annual, yearly] = createSignal(false);
   const [mobile, toggle] = createSignal(false);
+  function start(plan: Plan) {
+    if (access().signup && (plan === "free" || access().billing)) {
+      location.assign("/login");
+      return;
+    }
+    open(plan);
+  }
   function swap(i: number) {
     setPieces((prev) =>
       prev.map((v, j) => (j === i ? i * 3 + ((v + 1) % 3) : v)),
@@ -497,8 +520,9 @@ export function Landing() {
             <a class="vx-sign" href="/login">
               Sign in
             </a>
-            <button class="vx-cta" onClick={() => open("free")}>
-              Join waitlist <Icon name="right" />
+            <button class="vx-cta" onClick={() => start("free")}>
+              {access().signup ? "Start free" : "Join waitlist"}{" "}
+              <Icon name="right" />
             </button>
             <button
               class="vx-menu"
@@ -531,7 +555,9 @@ export function Landing() {
             <div class="vx-copy">
               <div class="vx-brow">
                 <span />
-                January early access
+                {access().signup
+                  ? "Your digital wardrobe"
+                  : "January early access"}
               </div>
               <h1>
                 More outfits.
@@ -543,8 +569,9 @@ export function Landing() {
                 look for today, plan a trip, and see what you actually wear.
               </p>
               <div class="vx-actions">
-                <button class="vx-cta" onClick={() => open("free")}>
-                  Join the waitlist <Icon name="right" />
+                <button class="vx-cta" onClick={() => start("free")}>
+                  {access().signup ? "Build my closet" : "Join the waitlist"}{" "}
+                  <Icon name="right" />
                 </button>
                 <button class="vx-demo" onClick={() => preview(true)}>
                   <Icon name="shuffle" />
@@ -722,12 +749,16 @@ export function Landing() {
         <section id="pricing" tabindex="-1" class="vx-pricing">
           <div class="vx-width vx-section">
             <div class="vx-section-title">
-              <div class="vx-kicker">Planned pricing</div>
+              <div class="vx-kicker">
+                {access().billing ? "Pricing" : "Plans"}
+              </div>
               <h2>
                 Start with <em>Free.</em>
               </h2>
               <p>
-                Tell us which plan you’d like. The waitlist is free either way.
+                {access().signup
+                  ? "A private closet comes with every account."
+                  : "Tell us which plan you’d like. The waitlist is free either way."}
               </p>
             </div>
             <div class="vx-period" role="group" aria-label="Billing period">
@@ -764,16 +795,24 @@ export function Landing() {
                         )}
                       </For>
                     </ul>
-                    <button class="vx-cta" onClick={() => open(v.id)}>
-                      Join {v.name} waitlist <Icon name="right" />
+                    <button class="vx-cta" onClick={() => start(v.id)}>
+                      {!access().signup
+                        ? "Join " + v.name + " waitlist"
+                        : v.id === "free"
+                          ? "Start free"
+                          : access().billing
+                            ? "Sign in to upgrade"
+                            : "Join Plus waitlist"}{" "}
+                      <Icon name="right" />
                     </button>
                   </article>
                 )}
               </For>
             </div>
             <p class="vx-tiny">
-              Proposed US prices. Plus features are in development. No purchase
-              or automatic enrollment.
+              {access().billing
+                ? "Prices in USD. Plus renews monthly or yearly until canceled. AI requests are subject to rate and daily service limits."
+                : "Plus pricing is proposed in USD. The waitlist is free and never starts a subscription."}
             </p>
           </div>
         </section>
@@ -785,7 +824,7 @@ export function Landing() {
             </h2>
           </div>
           <div>
-            <For each={questions}>
+            <For each={questions()}>
               {([q, a]) => (
                 <details>
                   <summary>
@@ -807,8 +846,9 @@ export function Landing() {
           <div class="vx-foot">
             <button onClick={() => open("remove")}>Leave waitlist</button>
             <a href="/login">Sign in</a>
-            <button onClick={() => open("free")}>
-              Get early access <Icon name="right" />
+            <button onClick={() => start("free")}>
+              {access().signup ? "Start free" : "Get early access"}{" "}
+              <Icon name="right" />
             </button>
           </div>
         </div>
@@ -818,7 +858,7 @@ export function Landing() {
           onClose={() => preview(false)}
           onJoin={() => {
             preview(false);
-            open("free");
+            start("free");
           }}
         />
       </Show>

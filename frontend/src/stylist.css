@@ -86,3 +86,51 @@
     padding: 0 9px;
   }
 }
+.stylist-ai {
+  padding: 12px 14px;
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #d8e0f5;
+}
+.stylist-ai summary {
+  cursor: pointer;
+  font-weight: 620;
+  color: var(--blue);
+}
+.stylist-ai summary span,
+.stylist-pick {
+  display: inline-block;
+  font-size: 0.8rem;
+  color: var(--blue);
+  background: var(--tint);
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.stylist-ai summary span {
+  margin-left: 4px;
+}
+.stylist-ai small,
+.stylist-quota {
+  display: block;
+  font-size: 0.81rem;
+  margin-top: 8px;
+}
+.stylist-ai label,
+.stylist-ai .btn {
+  margin-top: 12px;
+  width: 100%;
+}
+.stylist-ai a {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--blue);
+  font-size: 0.85rem;
+  font-weight: 550;
+  text-decoration: underline;
+}
+.stylist-inputs .stylist-problem {
+  color: #80380b;
+}
+.stylist-pick {
+  margin-right: 5px;
+}

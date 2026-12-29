@@ -63,7 +63,7 @@ export function buildClient(root, owner) {
   // Neither the build command nor Vite needs production credentials.
   const env = { ...process.env, VITE_SITE_PREVIEW: '0' }
   for (const key of Object.keys(env)) {
-    if (/^(?:CLOUDFLARE_|CF_|SST_SECRET_|OWNER_EMAIL$|MAIL_FROM$|APP_ORIGIN$)/.test(key)) delete env[key]
+    if (/^(?:CLOUDFLARE_|STRIPE_|CF_|SST_SECRET_|OWNER_EMAIL$|MAIL_FROM$|APP_ORIGIN$)/.test(key)) delete env[key]
   }
   for (const key of Object.keys(env)) {
     if (key.startsWith('VITE_') && key !== 'VITE_SITE_PREVIEW') delete env[key]

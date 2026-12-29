@@ -59,6 +59,17 @@ export default $config({
     });
 
     const address = $util.secret(owner);
+    const signup = process.env.PUBLIC_SIGNUP === "1";
+    const stripeKey = process.env.STRIPE_SECRET_KEY?.trim();
+    const webhookKey = process.env.STRIPE_WEBHOOK_SECRET?.trim();
+    if (!!stripeKey !== !!webhookKey ||
+        (stripeKey && (!/^(?:sk|rk)_live_[A-Za-z0-9]+$/.test(stripeKey) ||
+          !/^whsec_[A-Za-z0-9]+$/.test(webhookKey!))))
+      throw new Error("Configure both live Stripe secrets together or leave both unset.");
+    const payments = stripeKey && webhookKey ? [
+      { name: "STRIPE_SECRET_KEY", type: "secret_text", text: $util.secret(stripeKey) },
+      { name: "STRIPE_WEBHOOK_SECRET", type: "secret_text", text: $util.secret(webhookKey) },
+    ] : [];
     const app = new sst.cloudflare.Worker("Closet", {
       handler: "worker/index.ts",
       accountId,
@@ -72,15 +83,19 @@ export default $config({
         notFoundHandling: "single-page-application",
         runWorkerFirst: true,
       },
-      environment: { APP_ORIGIN: origin, MAIL_FROM: sender },
+      environment: { APP_ORIGIN: origin, MAIL_FROM: sender, PUBLIC_SIGNUP: signup ? "1" : "0", PUBLIC_EMAIL_DAILY_LIMIT: "500" },
       transform: {
         worker(args) {
           // Preserve the resource and static asset bindings SST assembled.
-          args.bindings = $resolve({ base: args.bindings, email: address }).apply(
-            ({ base, email }) => [
+          args.bindings = $resolve({ base: args.bindings, email: address, payments }).apply(
+            ({ base, email, payments }) => [
               ...(base ?? []),
               { type: "secret_text", name: "OWNER_EMAIL", text: email },
-              { type: "send_email", name: "EMAIL", destinationAddress: email },
+              { type: "ai", name: "AI" },
+              ...payments,
+              signup
+                ? { type: "send_email", name: "EMAIL", allowedSenderAddresses: [sender] }
+                : { type: "send_email", name: "EMAIL", destinationAddress: email },
             ],
           );
         },

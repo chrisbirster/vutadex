@@ -6,12 +6,30 @@ export interface Account {
   id: string;
   email: string;
 }
+export const [access, setAccess] = createSignal({
+  signup: false,
+  billing: false,
+});
+export interface Membership {
+  plan: "free" | "plus";
+  billingEnabled: boolean;
+  aiEnabled: boolean;
+  canManage: boolean;
+  periodEnd: number | null;
+}
 export interface Session {
+  membership?: Membership;
   user: Account;
   revision: number;
   data: Wardrobe;
 }
-type Result = { error?: string; ok?: boolean; revision?: number };
+type Result = {
+  email?: string;
+  url?: string;
+  error?: string;
+  ok?: boolean;
+  revision?: number;
+};
 
 export const [record, replace] = createSignal<Session | null>(null);
 export const [status, setStatus] = createSignal<
@@ -99,9 +117,17 @@ function clearAccount() {
   replace(null);
   setStatus("guest");
 }
+export function signedIn() {
+  channel?.postMessage("identity");
+  return load();
+}
 if (channel)
   channel.onmessage = (e) => {
     if (e.data === "logout") clearAccount();
+    if (e.data === "identity") {
+      clearAccount();
+      void load();
+    }
   };
 export async function submit(path: string, body: unknown, method = "POST") {
   const response = await fetch("/api/" + path, {
@@ -109,7 +135,12 @@ export async function submit(path: string, body: unknown, method = "POST") {
     credentials: "same-origin",
     redirect: "error",
     cache: "no-store",
-    headers: { "Content-Type": "application/json" },
+    headers: {
+      "Content-Type": "application/json",
+      ...(record() && !path.startsWith("auth/")
+        ? { "X-Vutadex-User": record()!.user.id }
+        : {}),
+    },
     body: JSON.stringify(body),
   });
   const result = (await response.json().catch(() => ({}))) as Result;
@@ -119,7 +150,7 @@ export async function submit(path: string, body: unknown, method = "POST") {
       response.status === 409
         ? "Your closet changed on another device. Reload to see the latest version."
         : response.status === 429
-          ? "Please wait before trying again."
+          ? result.error || "Please wait before trying again."
           : result.error ||
             "Could not complete this request. Please try again.",
     );
@@ -136,6 +167,12 @@ export async function load(quiet = false) {
     });
     if (before !== epoch) return;
     if (res.status === 401 || res.status === 403) {
+      const flags = await res.json().catch(() => ({}));
+      if (before !== epoch) return;
+      setAccess({
+        signup: flags.signup === true,
+        billing: flags.billing === true,
+      });
       clearAccount();
       return;
     }
@@ -153,6 +190,13 @@ export async function load(quiet = false) {
       if (prev && (prev.user.id !== payload.user.id || mode())) reset();
       replace(payload);
     }
+    if (
+      prev &&
+      prev.user.id === payload.user.id &&
+      !writing &&
+      JSON.stringify(prev.membership) !== JSON.stringify(payload.membership)
+    )
+      replace({ ...record()!, membership: payload.membership });
     setStatus("ready");
   } catch {
     if (before === epoch && !quiet) {

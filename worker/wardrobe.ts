@@ -96,7 +96,16 @@ async function flushPhotoCleanup(env: Storage, owner: string) {
     );
   }
 }
-export async function wardrobe(req: Request, env: Storage, user: User) {
+type Membership = Awaited<
+  ReturnType<typeof import("./billing.ts").plusStatus>
+> & { aiEnabled: boolean };
+export async function wardrobe(
+  req: Request,
+  env: Storage,
+  user: User,
+  membership?: Membership,
+) {
+  const itemLimit = membership?.plan === "plus" ? 1000 : 100;
   const db = env.DB,
     url = new URL(req.url);
   if (url.pathname === "/api/image") {
@@ -136,23 +145,73 @@ export async function wardrobe(req: Request, env: Storage, user: User) {
         bytes.at(-1) !== 217
       )
         return response({ error: "Invalid image." }, 400);
+      const allowed = await db
+        .prepare(
+          `
+        INSERT INTO mail_limits(scope,reset_at,attempts) VALUES(?,unixepoch()+600,1)
+        ON CONFLICT(scope) DO UPDATE SET
+          attempts=CASE WHEN reset_at<=unixepoch() THEN 1 ELSE attempts+1 END,
+          reset_at=CASE WHEN reset_at<=unixepoch() THEN excluded.reset_at ELSE reset_at END
+        WHERE reset_at<=unixepoch() OR attempts<120 RETURNING attempts
+      `,
+        )
+        .bind("upload:" + user.id)
+        .first();
+      if (!allowed)
+        return response(
+          { error: "Please wait ten minutes before uploading again." },
+          429,
+        );
+      // Preserve recent unattached uploads for retries. Remove abandoned
+      // uploads only if they still have no reference in this user's closet.
+      await db
+        .prepare(
+          `
+        DELETE FROM photos WHERE user_id=? AND created_at < unixepoch()-86400
+        AND id NOT IN (SELECT json_extract(i.value,'$.photo')
+          FROM wardrobes w, json_each(w.data,'$.items') i WHERE w.user_id=?)
+      `,
+        )
+        .bind(user.id, user.id)
+        .run();
+      await flushPhotoCleanup(env, user.id);
       const id = crypto.randomUUID(),
         key = storageKey(user.id, id);
-      await env.BUCKET.put(key, bytes, {
-        httpMetadata: {
-          contentType: "image/jpeg",
-          cacheControl: "private, no-store",
-        },
-      });
+      // Reserve a pending slot before writing R2. A new ID remains private
+      // until the upload succeeds. Distinct photos bound the replacement margin.
+      const stored = await db
+        .prepare(
+          `
+        INSERT INTO photos(id,user_id,object_key,mime)
+        SELECT ?,?,?,? WHERE (SELECT count(*) FROM photos WHERE user_id=?) <
+        (SELECT count(DISTINCT json_extract(i.value,'$.photo'))+8
+         FROM wardrobes w,json_each(w.data,'$.items') i WHERE w.user_id=?)
+        RETURNING id
+      `,
+        )
+        .bind(id, user.id, key, "image/jpeg", user.id, user.id)
+        .first();
+      if (!stored)
+        return response(
+          {
+            error:
+              "Too many pending photos. Finish saving your items or try again tomorrow.",
+          },
+          429,
+        );
       try {
-        await db
-          .prepare(
-            "INSERT INTO photos(id,user_id,object_key,mime) VALUES(?,?,?,?)",
-          )
-          .bind(id, user.id, key, "image/jpeg")
-          .run();
+        await env.BUCKET.put(key, bytes, {
+          httpMetadata: {
+            contentType: "image/jpeg",
+            cacheControl: "private, no-store",
+          },
+        });
       } catch (err) {
-        await env.BUCKET.delete(key);
+        await db
+          .prepare("DELETE FROM photos WHERE user_id=? AND id=?")
+          .bind(user.id, id)
+          .run();
+        await flushPhotoCleanup(env, user.id);
         throw err;
       }
       return response({ key: id });
@@ -175,6 +234,7 @@ export async function wardrobe(req: Request, env: Storage, user: User) {
     if (row.cleanup) await flushPhotoCleanup(env, user.id);
     return response({
       user,
+      membership,
       revision: row.revision,
       data: JSON.parse(row.data),
     });
@@ -184,6 +244,26 @@ export async function wardrobe(req: Request, env: Storage, user: User) {
   if (!checked.success)
     return response({ error: "Invalid wardrobe data." }, 400);
   const { data, revision } = checked.data;
+  if (data.items.length > itemLimit) {
+    // Downgrades retain every piece. Editing, removing and exporting stay available.
+    const prior = await db
+      .prepare(
+        "SELECT json_array_length(data,'$.items') AS n FROM wardrobes WHERE user_id=? AND revision=?",
+      )
+      .bind(user.id, revision)
+      .first<{ n: number }>();
+    if (!prior) return response({ error: "Reload to see newer changes." }, 409);
+    if (data.items.length > prior.n)
+      return response(
+        {
+          error:
+            "Your plan supports up to " +
+            itemLimit +
+            " closet items. Remove an item or change plans to add more.",
+        },
+        402,
+      );
+  }
   const ids = new Set(data.items.map((i) => i.id));
   const refs = [
     ...data.outfits.flatMap((l) => l.ids),

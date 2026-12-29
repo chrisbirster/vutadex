@@ -8,6 +8,7 @@ import {
   untrack,
   onSettled,
 } from "solid-js";
+import { MembershipDialog } from "./membership";
 import { useNavigate } from "@solidjs/router";
 import { Heart, Picture, Icon, Pieces, Seasons, Modal } from "./common";
 import {
@@ -791,7 +792,8 @@ function Editor() {
     work(true);
     report("");
     try {
-      if (file && !uploaded) uploaded = await upload(file);
+      if (!current) return;
+      if (file && !uploaded) uploaded = await upload(file, current.user.id);
       if (record() !== current)
         return report("Your closet changed. Reopen the item to continue.");
       const item: Piece = {
@@ -827,6 +829,10 @@ function Editor() {
       );
     } catch (e) {
       if (e instanceof Error && e.message === "session") await load();
+      else if (e instanceof Error && e.message === "limit")
+        report(
+          "Upload limit reached. Finish saving any pending items and try again later.",
+        );
       else
         report(
           "Could not upload this photo. Check your connection or try a JPEG, PNG or WebP.",
@@ -1240,6 +1246,24 @@ function Account() {
     <Modal title="My wardrobe">
       <div class="stack">
         <p class="break-all">{record()?.user.email}</p>
+        <Show when={record()?.membership}>
+          {(membership) => (
+            <button class="row" onClick={() => show("membership")}>
+              <Icon name="outfits" />
+              <span>
+                Vutadex {membership().plan === "plus" ? "Plus" : "Free"}
+                <small>
+                  {membership().canManage
+                    ? "Manage billing and plan"
+                    : membership().plan === "plus"
+                      ? "Your plan and usage"
+                      : "Explore Plus and AI styling"}
+                </small>
+              </span>
+              <Icon name="right" />
+            </button>
+          )}
+        </Show>
         <button
           class="row"
           onClick={() => {
@@ -1333,6 +1357,29 @@ export function Dialogs() {
         </Match>
         <Match when={dialog() === "filters"}>
           <Filters />
+        </Match>
+        <Match when={dialog() === "membership"}>
+          <MembershipDialog />
+        </Match>
+        <Match
+          when={
+            dialog() === "add" &&
+            !!record()?.membership &&
+            data().items.length >=
+              (record()?.membership?.plan === "plus" ? 1000 : 100)
+          }
+        >
+          <Modal title="Your closet is full">
+            <div class="stack">
+              <p>
+                All your pieces are safe. To add something new, remove a piece
+                from your closet or choose a plan with more space.
+              </p>
+              <button class="btn blue" onClick={() => show("membership")}>
+                View my plan
+              </button>
+            </div>
+          </Modal>
         </Match>
         <Match when={dialog() === "account"}>
           <Account />

@@ -5,7 +5,7 @@ Use the root README to preview locally. The production steps here create Cloudfl
 ## Account setup
 
 1. Use a free subdomain to test the deployment. The production apex uses a route over the existing Cloudflare Worker. Enable R2 and D1 for this account. SST stores its deployment state in Cloudflare. No AWS account or credentials are needed.
-2. Set up [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) for the sender domain. Verify the owner's destination mailbox. The Worker uses a [fixed-destination binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) so email can go only to that mailbox. Confirm the domain and destination in the dashboard before trying the first link.
+2. Set up [Cloudflare Email Sending](https://developers.cloudflare.com/email-service/get-started/send-emails/) for the sender domain. Verify the owner's destination mailbox. Closed mode restricts delivery to the owner. For public signup, use Workers Paid with the sending domain enabled and configure PUBLIC_SIGNUP=1. The [sending binding](https://developers.cloudflare.com/email-service/configuration/send-bindings/) restricts the sender and allows other recipients. There is a separate public delivery limit of 500 per day and 100 per hour. Confirm the domain and destination in the dashboard before trying the first link.
 3. Create a scoped API token for the selected account and zone. Start with the [SST Cloudflare setup](https://sst.dev/docs/cloudflare/) for Workers, including script editing, Workers KV, zone lookup, DNS and route management. Include D1 and Workers R2 Storage edit permissions. Anyone with this token or sufficient Cloudflare admin privileges can read the underlying data.
 4. Supply these environment variables from a private shell or CI secret manager. Keep credentials and the owner mailbox out of source control, frontend files, shell history and screenshots.
 
@@ -17,8 +17,12 @@ Use the root README to preview locally. The production steps here create Cloudfl
 | `APP_ORIGIN` | Use `https://closet.vutadex.com` for initial testing or `https://vutadex.com` for the live closet |
 | `MAIL_FROM` | Plain sender mailbox on the enabled sending domain |
 | `OWNER_EMAIL` | Single verified owner mailbox matching the private export |
+| `PUBLIC_SIGNUP` | Set to `1` for public email signup and multi-user login. An unset value restricts logins and sessions to the original owner. |
+| `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` | Live secrets for [Plus checkout](stripe.md). Both must be supplied on every billing-enabled deployment. Omit both while waiting for Stripe to enable the Plus interest form. |
 
-Cloudflare stores the owner address as a Worker secret and destination binding metadata. Account administrators can see the destination. Changing the email does not transfer wardrobe ownership.
+SST binds Workers AI as AI. The model runs only for an explicit Plus request and is subject to provider usage charges. Recheck the API limits and paid plan before opening signups. Verify the previous release's settings before redeploying. A missing signing key disables subscription access and checkout and does not cancel subscriptions.
+
+Cloudflare stores the owner address as a Worker secret and in closed mode as destination binding metadata. Account administrators can see the destination. Changing the email does not transfer wardrobe ownership.
 
 ## Production at vutadex.com
 
@@ -66,3 +70,7 @@ The script uses the Cloudflare API directly from the trusted machine. It checks 
 ## Verify the live app
 
 Open the custom domain in a private window. Confirm the catalog stays inaccessible until a link arrives in the owner's inbox and is redeemed. Confirm the same link cannot be reused. Try a photo URL in another signed-out browser and verify no image is returned. Sign out and check the same URL again. Confirm the R2 bucket still has no public access in the dashboard.
+
+## Public signup smoke test
+
+Verify that a logged-out GET to /api/closet returns HTTP 401 with signup set to true. Request a link to an independent mailbox, verify the recipient displayed on the confirmation page, and confirm the new account has a different ID, an empty closet and Free status. Signed-out images must return 401. A signed-in account requesting a different user's image must get 404. Existing account counts and wardrobe revisions must be preserved. A Plus request should show a model-selected outfit or an explicit fallback. Complete billing checks using [the Stripe runbook](stripe.md). Never use the owner account as proof of a paid subscription.

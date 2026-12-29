@@ -113,7 +113,11 @@ if (mode === "--local") {
     Buffer.from(await (await api(object(key))).arrayBuffer());
 }
 try {
-  const users = await q("SELECT id,email FROM users LIMIT 2");
+  const users = await q(
+    "SELECT id,email FROM users WHERE id=? OR email=?",
+    userId,
+    owner,
+  );
   assert(
     users.length === 0 ||
       (users.length === 1 &&
@@ -125,7 +129,17 @@ try {
     "SELECT revision,data FROM wardrobes WHERE user_id=?",
     userId,
   );
-  const existing = await q("SELECT id,user_id,object_key FROM photos");
+  if (!users.length) {
+    const any = await q("SELECT 1 AS populated FROM users LIMIT 1");
+    assert(
+      !any.length,
+      "Owner is missing in a populated database. Import refused.",
+    );
+  }
+  const existing = await q(
+    "SELECT id,user_id,object_key FROM photos WHERE user_id=?",
+    userId,
+  );
   const index = new Map(existing.map((p) => [p.id, p]));
   for (const p of photos) {
     const prev = index.get(p.id);

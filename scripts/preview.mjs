@@ -20,7 +20,11 @@ const { DB, BUCKET } = proxy.env;
 assert.equal(proxy.env.APP_ORIGIN, origin);
 assert.equal(proxy.env.OWNER_EMAIL, owner);
 assert.equal(
-  (await DB.prepare("SELECT email FROM users LIMIT 1").first())?.email,
+  (
+    await DB.prepare(
+      "SELECT email FROM users WHERE email='owner@example.test'",
+    ).first()
+  )?.email,
   owner,
   "Run npm run init:local first.",
 );
@@ -38,10 +42,11 @@ const env = {
   BUCKET,
   APP_ORIGIN: origin,
   OWNER_EMAIL: owner,
+  PUBLIC_SIGNUP: "1",
   MAIL_FROM: "closet@example.test",
   EMAIL: {
     async send(msg) {
-      assert.equal(msg.to, owner);
+      assert(msg.to.endsWith("@example.test"));
       const link = msg.text
         .split("\n")
         .find((line) => line.startsWith(origin + "/login#token="));
