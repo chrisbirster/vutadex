@@ -29,8 +29,8 @@ import {
   clearFilter,
   stateName,
 } from "./state";
-import { suggest } from "./recommend";
-const styles = ["Casual", "Smart casual", "Game day"];
+import { occasions, suggest } from "./recommend";
+import { Stylist } from "./stylist";
 function LookCard(p: {
   ids: number[];
   title: string;
@@ -121,23 +121,7 @@ function LookCard(p: {
   );
 }
 export function Outfits() {
-  const go = useNavigate(),
-    [seed, set] = createSignal(0);
-  const looks = createMemo(() =>
-    styles
-      .map((style) => ({
-        style,
-        ids: suggest(
-          items(),
-          currentSeason(),
-          currentSeason() === "Winter" ? "Cold" : "Mild",
-          style,
-          1,
-          seed(),
-        )[0],
-      }))
-      .filter((l) => l.ids),
-  );
+  const go = useNavigate();
   return (
     <>
       <div class="heading">
@@ -156,29 +140,16 @@ export function Outfits() {
           Build outfit
         </button>
       </div>
-      <div class="looks">
-        <For each={data().outfits}>
-          {(l) => <LookCard title={l.name} ids={l.ids} look={l} />}
-        </For>
-      </div>
-      <div class="line section">
-        <h2>Ideas from your closet</h2>
-        <button class="btn" onClick={() => set(seed() + 1)}>
-          <Icon name="shuffle" />
-          Shuffle
-        </button>
+      <Stylist />
+      <div class="section">
+        <h2>Saved outfits</h2>
       </div>
       <div class="looks">
         <For
-          each={looks()}
-          fallback={
-            <p>
-              Add an available top and bottom for the season to get outfit
-              ideas.
-            </p>
-          }
+          each={data().outfits}
+          fallback={<p>Save a suggestion or build an outfit to see it here.</p>}
         >
-          {(l) => <LookCard title={l.style} ids={l.ids} />}
+          {(l) => <LookCard title={l.name} ids={l.ids} look={l} />}
         </For>
       </div>
     </>
@@ -380,7 +351,7 @@ export function Planner() {
               value={style()}
               onChange={(e) => styleAs(e.currentTarget.value)}
             >
-              <For each={styles}>{(s) => <option>{s}</option>}</For>
+              <For each={occasions}>{(s) => <option>{s}</option>}</For>
             </select>
           </label>
           <p>

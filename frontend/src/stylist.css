@@ -1,0 +1,88 @@
+.stylist {
+  display: grid;
+  grid-template-columns: minmax(17rem, 28%) minmax(0, 1fr);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+}
+.stylist-inputs,
+.stylist-result {
+  padding: clamp(18px, 2.1vw, 32px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 16px;
+  min-width: 0;
+}
+.stylist-inputs {
+  background: var(--tint);
+  border-radius: 17px 0 0 17px;
+}
+.stylist-inputs .pair {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.stylist-inputs select {
+  width: 100%;
+  text-overflow: ellipsis;
+}
+.stylist-inputs small {
+  color: #50596b;
+}
+.stylist-gallery {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.stylist-gallery button {
+  flex: 1 1 106px;
+  min-width: 0;
+  max-width: 320px;
+  flex-direction: column;
+  justify-content: flex-start;
+  border-radius: 12px;
+}
+.stylist-gallery button:hover strong {
+  color: var(--blue);
+}
+.stylist-gallery span {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 8px;
+  isolation: isolate;
+}
+.stylist-gallery .piece {
+  width: 100%;
+  height: clamp(132px, 14vw, 205px);
+}
+.stylist-gallery strong {
+  font-weight: 550;
+  font-size: 0.9rem;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 800px) {
+  .stylist {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stylist-inputs {
+    border-radius: 17px 17px 0 0;
+    gap: 10px;
+  }
+  .stylist-gallery {
+    gap: 8px;
+  }
+  .stylist-gallery button {
+    flex-basis: 83px;
+  }
+  .stylist-gallery .piece {
+    height: clamp(90px, 27vw, 148px);
+  }
+  .stylist-result .wrap .btn {
+    flex-grow: 1;
+    padding: 0 9px;
+  }
+}

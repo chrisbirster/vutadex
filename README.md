@@ -15,11 +15,25 @@ npm start
 ```
 
 1. Open [Vutadex on localhost](http://localhost:8787) in Chrome. Use this exact hostname.
-2. Enter `owner@example.test` and select **Email me a sign-in link**. The local test inbox displays the private one-time link in the terminal. No email leaves your computer.
+2. Select **Sign in**, enter `owner@example.test` and select **Email me a sign-in link**. The local test inbox displays the private one-time link in the terminal. No email leaves your computer.
 3. Open that link and select **Sign in to Vutadex**. Each link expires in 10 minutes. Wait at least one minute between requests.
 4. Open an item to change seasons, location or storage status, or log a wear. Use the selection control to update a group of items together. Use **Build outfit** to save a combination. **Planner** works with the conditions you choose. **Stats** shows recorded wear history.
 
 Use Control-C to stop the local server. Once initialized, `npm run dev` starts it again. The server binds only to the local loopback address. Keep local state in `.wrangler/state` private. The developer harness uses the same Worker handler and local Cloudflare storage emulation with simulated email. The production Worker has no local inbox or login override.
+
+## Launch page and outfit ideas
+
+Guests at `/` can mix nine original sample garments, try the stylist, compare proposed plans or join the waitlist. Members can sign in at `/login`. The indexable landing page uses a reviewed public image with a pinned SHA-256 digest in the asset check. Never replace it with photos from a private closet.
+
+Signed-in members can open **Outfits**, choose a season, weather and occasion and build around one garment. Suggestions use eligible pieces, color, team tags, favorites and wear history. Members can try alternatives, customize, save and log a wear. No AI or automatic forecast service is called.
+
+Apply migration 0003 before deploying this Worker. Waitlist signup and removal are rate-limited, same-origin requests. The waitlist stores only email, the first selected plan, signup time and consent version. A waitlist entry never grants account access. No customer billing, launch mail or public account creation is enabled. The prices and capacity limits are proposals.
+
+To count unique current opt-ins in D1 without exporting contact information, use this query.
+
+```sql
+SELECT plan, COUNT(*) AS opt_ins FROM waitlist GROUP BY plan ORDER BY plan;
+```
 
 ## Managing items
 

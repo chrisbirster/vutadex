@@ -25,6 +25,7 @@ assert.equal(
   "Run npm run init:local first.",
 );
 const types = {
+  webp: "image/webp",
   html: "text/html",
   js: "text/javascript",
   svg: "image/svg+xml",
@@ -57,6 +58,7 @@ const env = {
       const path = new URL(req.url).pathname;
       const name = path === "/" ? "index.html" : path.slice(1);
       if (
+        name !== "assets/vutadex-samples.webp" &&
         !/^(index\.html|favicon\.svg|assets\/[\w.\-]+\.(js|css|woff2?))$/.test(
           name,
         )
