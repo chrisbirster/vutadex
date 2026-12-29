@@ -18,6 +18,7 @@ function setup(t) {
   Object.assign(env, {
     STRIPE_SECRET_KEY: "sk_test_" + "A".repeat(24),
     STRIPE_WEBHOOK_SECRET: "whsec_" + "B".repeat(32),
+    STRIPE_PORTAL_CONFIGURATION_ID: "bpc_vutadexDemo01",
   });
   const sdk = new Stripe(env.STRIPE_SECRET_KEY);
   const sessions = new Map(),
@@ -231,11 +232,19 @@ test("checkout prices and identities come exclusively from the server, one open 
   }
   assert.notEqual(starts[0].key, starts[1].key);
   assert.equal((await call("portal", { customer: "cus_other" })).status, 400);
+  assert.equal(
+    (await call("portal", { configuration: "bpc_accountDefault" })).status,
+    400,
+  );
   const portal = await call("portal");
   assert.deepEqual(await portal.json(), {
     url: "https://billing.stripe.com/p/session",
   });
   assert.equal(requests.at(-1).params.get("customer"), customer);
+  assert.equal(
+    requests.at(-1).params.get("configuration"),
+    env.STRIPE_PORTAL_CONFIGURATION_ID,
+  );
   assert.equal(
     requests.at(-1).params.get("return_url"),
     origin + "/outfits?billing=return",
@@ -416,4 +425,49 @@ test("only the signed-in closet can start and manage checkout, a return URL alon
   server.subscriptions = [];
   assert.equal((await notify()).status, 200);
   assert.equal((await closet(cookie)).membership.plan, "free");
+});
+
+test("live sales and portal sessions require a dedicated configuration, with no default fallback", async (t) => {
+  const { env, db, user, customer, call, requests } = setup(t);
+  env.APP_ORIGIN = "https://vutadex.com";
+  env.STRIPE_SECRET_KEY = "rk_live_" + "X".repeat(32);
+  db.prepare(
+    `INSERT INTO billing_accounts(user_id,customer_id,live,reset_at,paid_until)
+    VALUES(?,?,1,?,?)`,
+  ).run(user.id, customer, clock() + 600, clock() + 3600);
+  for (const id of [
+    undefined,
+    "",
+    "bpc_",
+    "bpc_bad/id",
+    "acct_demo",
+    "bpc_id extra",
+  ]) {
+    env.STRIPE_PORTAL_CONFIGURATION_ID = id;
+    assert.equal(billingEnabled(env), false);
+    assert.equal((await call("checkout", month)).status, 503);
+    assert.equal((await call("portal")).status, 503);
+    const status = await plusStatus(env, user);
+    assert.equal(status.plan, "plus");
+    assert.equal(status.billingEnabled, false);
+    assert.equal(status.canManage, false);
+  }
+  assert.equal(requests.length, 0);
+  env.STRIPE_PORTAL_CONFIGURATION_ID = "bpc_LiveVutadex01";
+  assert.equal(billingEnabled(env), true);
+  assert.equal((await call("portal")).status, 200);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].params.get("configuration"), "bpc_LiveVutadex01");
+});
+
+test("removing the portal setting leaves signed webhook reconciliation and account sync operating", async (t) => {
+  const { env, call, notify, sub, server, user } = setup(t);
+  assert.equal((await call("checkout", month)).status, 200);
+  delete env.STRIPE_PORTAL_CONFIGURATION_ID;
+  server.subscriptions = [sub()];
+  assert.equal((await notify()).status, 200);
+  assert.equal((await plusStatus(env, user)).plan, "plus");
+  server.subscriptions = [];
+  assert.equal((await call("sync")).status, 200);
+  assert.equal((await plusStatus(env, user)).plan, "free");
 });

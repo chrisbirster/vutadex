@@ -8,6 +8,7 @@ export interface Env {
   AI?: Ai;
   STRIPE_SECRET_KEY?: string;
   STRIPE_WEBHOOK_SECRET?: string;
+  STRIPE_PORTAL_CONFIGURATION_ID?: string;
   APP_ORIGIN: string;
   MAIL_FROM: string;
   OWNER_EMAIL: string;
