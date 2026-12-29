@@ -40,6 +40,14 @@ export function checkAssets(directory, owner) {
     const path = join(directory, name)
     const stat = lstatSync(path)
     if (stat.isDirectory()) continue
+    // This reviewed public sample is the only image sheet permitted in the build.
+    if (stat.isFile() && /^assets[\/\\]vutadex-samples\.webp$/.test(name)) {
+      const digest = createHash('sha256').update(readFileSync(path)).digest('hex')
+      if (digest !== '2ebe6de9b1a1c177025b8c374dbe7dd46005f5e25f1c08372d92b7454a87c5ac') {
+        throw new Error('Unrecognized public sample image.')
+      }
+      continue
+    }
     if (!stat.isFile() || !/^(index\.html|favicon\.svg|assets[\/\\][a-zA-Z0-9._-]+\.(?:js|css|woff2?))$/.test(name)) {
       throw new Error('Unexpected public asset. Check frontend/dist for private files.')
     }

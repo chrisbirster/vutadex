@@ -9,18 +9,20 @@
     "test": "node --test tests/*.mjs"
   },
   "dependencies": {
-    "solid-js": "2.0.6",
+    "@fontsource-variable/dm-sans": "6.0.1",
+    "@fontsource/instrument-serif": "6.0.0",
+    "@solidjs/router": "2.0.1",
     "@solidjs/web": "2.0.6",
-    "@solidjs/router": "2.0.1"
+    "solid-js": "2.0.6"
   },
   "devDependencies": {
-    "vite": "8.4.6",
     "@solidjs/vite-plugin": "3.0.1",
     "@tailwindcss/vite": "4.3.5",
-    "tailwindcss": "4.3.5",
-    "typescript": "5.9.3",
     "@types/node": "^22.19.0",
     "jsdom": "^27.4.0",
-    "prettier": "^3.8.2"
+    "prettier": "^3.8.2",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3",
+    "vite": "8.4.6"
   }
 }

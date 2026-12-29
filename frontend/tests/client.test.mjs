@@ -178,7 +178,7 @@ if (preview)
   });
 else
   test("No protected content or user-specific images before sign-in", async () => {
-    const { w, logs, body, click, q, end } = await mock("/");
+    const { w, logs, body, click, q, end } = await mock("/login");
     assert.match(body(), /Open your closet/);
     assert.equal(q("img.piece"), null);
     assert.equal(w.location.pathname, "/login");
@@ -250,7 +250,7 @@ test("A rejected session on the next foreground check clears open item details a
   assert.doesNotMatch(body(), /Test shirt/);
   assert.equal(q("img.piece"), null);
   assert.equal(w.localStorage.length, 0);
-  assert.match(body(), preview ? /Session unavailable/ : /Open your closet/);
+  assert.match(body(), preview ? /Session unavailable/ : /More outfits/);
   end();
 });
 if (!preview)
@@ -459,3 +459,98 @@ test("A failed delete leaves a split pair intact and retry only removes the sele
   assert.equal(q(".catalog-grid").childElementCount, 1);
   end();
 });
+if (!preview) {
+  test("The public demo shows samples only and joining Plus does not sign in", async () => {
+    const { w, body, q, logs, click, set, end } = await mock("/");
+    assert.equal(w.location.pathname, "/");
+    assert.match(body(), /More outfits/);
+    assert.doesNotMatch(body(), /private@example|Test shirt/);
+    assert.equal(q("img.piece"), null);
+    assert.equal(q(".vx-sign").getAttribute("href"), "/login");
+    await click(".vx-top");
+    assert.match(q(".vx-name").textContent, /Your own mix/);
+    await click(".vx-round");
+    assert.match(q(".vx-name").textContent, /office/);
+    await click(".vx-period button:last-child");
+    assert.match(q(".vx-plan.plus").textContent, /\$49/);
+    await click(".vx-plan.plus .vx-cta");
+    assert.match(q("dialog [aria-pressed=true]").textContent, /Plus.*49/);
+    await set("dialog input[type=email]", "launch@example.test");
+    await click("dialog button.vx-cta");
+    assert.equal(logs.length, 1, "consent required before sending");
+    await click("dialog input[type=checkbox]");
+    await click("dialog button.vx-cta");
+    assert.deepEqual(logs.at(-1), [
+      "/api/waitlist",
+      {
+        email: "launch@example.test",
+        plan: "plus",
+        consent: true,
+        website: "",
+      },
+    ]);
+    assert.match(body(), /You’re on the list/);
+    assert.equal(q("img.piece"), null);
+    await click("dialog button.vx-cta");
+    await click(".vx-foot button:first-child");
+    await set("dialog input[type=email]", "launch@example.test");
+    await click("dialog button.vx-cta");
+    assert.deepEqual(logs.at(-1), [
+      "/api/waitlist/remove",
+      { email: "launch@example.test" },
+    ]);
+    assert.equal(logs.length, 3);
+    end();
+  });
+  test("A guest cannot open a private route through the demo", async () => {
+    const { w, q, end } = await mock("/outfits");
+    assert.equal(w.location.pathname, "/login");
+    assert.equal(q(".stylist"), null);
+    assert.equal(q(".vx-board"), null);
+    end();
+  });
+}
+test("Outfit ideas can keep a starting piece and save to this closet", async () => {
+  const seed = structuredClone(demo.data);
+  seed.items.push({
+    ...seed.items[1],
+    id: 4,
+    photo: "test-4",
+    name: "Other chinos",
+  });
+  const { q, click, record, end } = await mock("/outfits", true, seed);
+  const pin = q(".stylist-inputs > label:last-of-type select");
+  pin.value = "1";
+  pin.dispatchEvent(
+    new pin.ownerDocument.defaultView.Event("change", { bubbles: true }),
+  );
+  await sleep();
+  assert.match(q(".stylist-gallery").textContent, /Test shirt/);
+  const initial = q(".stylist-gallery").textContent;
+  await click(".stylist-result .line button");
+  assert.notEqual(q(".stylist-gallery").textContent, initial);
+  await click(".stylist-result .btn.blue");
+  assert.equal(record.data.outfits.length, 1);
+  assert.ok(record.data.outfits[0].ids.includes(1));
+  assert.ok(q(".stylist-result .btn.blue").disabled);
+  end();
+});
+if (!preview)
+  test("The sample stylist runs without fetching any private inventory or images", async () => {
+    const { click, q, set, logs, end } = await mock("/");
+    await click(".vx-demo");
+    await set(".vx-sample-inside > label select", "8");
+    const first = q(".vx-sample-parts").textContent;
+    assert.match(first, /Penny loafers/);
+    await click(".vx-rotate");
+    assert.match(q(".vx-sample-parts").textContent, /Penny loafers/);
+    assert.notEqual(q(".vx-sample-parts").textContent, first);
+    assert.deepEqual(
+      logs.map((x) => x[0]),
+      ["/api/closet"],
+    );
+    await click(".vx-sample .vx-cta");
+    assert.ok(q(".vx-dialog input[type=email]"));
+    assert.equal(q(".vx-sample"), null);
+    end();
+  });

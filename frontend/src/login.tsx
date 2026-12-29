@@ -78,7 +78,9 @@ export function Login() {
     <div class="gate flex flex-col items-center justify-center">
       <div class="w-full max-w-[430px]">
         <div class="mb-7 flex justify-center">
-          <Brand />
+          <a href="/" aria-label="Vutadex home">
+            <Brand />
+          </a>
         </div>
         <section class="rounded-[24px] border border-solid border-slate-200 bg-white px-6 py-8 shadow-[0_18px_55px_-28px_#20357740] sm:px-10 sm:py-10">
           <div class="mb-6 flex size-14 items-center justify-center rounded-2xl bg-blue-50 text-accent [&_svg]:size-7">
@@ -150,8 +152,8 @@ export function Login() {
             <Match when={mode() === "sent"}>
               <h1 class="text-[2rem] tracking-tight">Check your inbox</h1>
               <p class="mt-3" role="status">
-                If this email belongs to the closet owner, a sign-in link is on
-                its way. Open it within 10 minutes and confirm to continue.
+                If this address has access, a sign-in link is on its way. Open
+                it within 10 minutes and confirm to continue.
               </p>
               <button class="btn mt-6 w-full" onClick={reset}>
                 Try another email
@@ -187,7 +189,7 @@ export function Login() {
         </section>
         <div class="mt-6 flex items-center justify-center gap-2 text-sm text-slate-600 [&_svg]:size-4">
           <Icon name="lock" />
-          Private wardrobe · Owner access only
+          Private wardrobe · Invite only
         </div>
       </div>
     </div>

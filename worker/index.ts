@@ -1,6 +1,7 @@
 import { auth, session } from "./auth.ts";
 import { type Env, InputError, response, notFound } from "./http.ts";
 import { wardrobe } from "./wardrobe.ts";
+import { waitlist } from "./waitlist.ts";
 const authRoutes = new Set([
   "/api/auth/request",
   "/api/auth/confirm",
@@ -19,6 +20,8 @@ async function dispatch(req: Request, env: Env, ctx: ExecutionContext) {
       return response({ error: "Cross-site request denied." }, 403);
     if (req.method !== "GET" && req.headers.get("origin") !== env.APP_ORIGIN)
       return response({ error: "Invalid request origin." }, 403);
+    if (path === "/api/waitlist" || path === "/api/waitlist/remove")
+      return req.method === "POST" ? waitlist(path, req, env.DB) : notFound();
     if (authRoutes.has(path))
       return req.method === "POST" ? auth(path, req, env, ctx) : notFound();
     const user = await session(req, env);
@@ -43,7 +46,12 @@ async function dispatch(req: Request, env: Env, ctx: ExecutionContext) {
   );
   r.headers.set("X-Content-Type-Options", "nosniff");
   r.headers.set("Referrer-Policy", "no-referrer");
-  r.headers.set("X-Robots-Tag", "noindex, nofollow");
+  const landing =
+    env.APP_ORIGIN === "https://vutadex.com" &&
+    path === "/" &&
+    !url.search &&
+    r.ok;
+  r.headers.set("X-Robots-Tag", landing ? "index, follow" : "noindex, nofollow");
   if (!asset) r.headers.set("Cache-Control", "no-store");
   return r;
 }

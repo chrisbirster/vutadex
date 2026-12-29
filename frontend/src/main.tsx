@@ -1,6 +1,7 @@
 import { createRouter, useLocation, useNavigate } from "@solidjs/router";
 import { render, type JSX } from "@solidjs/web";
 import { createEffect, For, Show, onSettled } from "solid-js";
+import { Landing } from "./landing";
 import { Login, hasToken } from "./login";
 import { Icon, Brand } from "./common";
 import { Closet, Dialogs } from "./closet";
@@ -57,7 +58,7 @@ function Root(props: { children: JSX.Element }) {
     ([s, p]) => {
       if (s === "ready" && !menu.some(([url]) => url === p))
         go("/", { replace: true });
-      if (!sitePreview && s === "guest" && p !== "/login")
+      if (!sitePreview && s === "guest" && p !== "/" && p !== "/login")
         go("/login", { replace: true });
     },
   );
@@ -79,7 +80,21 @@ function Root(props: { children: JSX.Element }) {
     };
   });
   return (
-    <Show when={status() === "ready"} fallback={<Login />}>
+    <Show
+      when={status() === "ready"}
+      fallback={
+        <Show
+          when={
+            !sitePreview &&
+            loc.pathname === "/" &&
+            (status() === "guest" || status() === "loading")
+          }
+          fallback={<Login />}
+        >
+          <Landing />
+        </Show>
+      }
+    >
       <header>
         <div class="shell top">
           <a href="/" aria-label="Vutadex home" onClick={reset}>
